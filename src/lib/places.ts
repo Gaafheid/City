@@ -40,7 +40,7 @@ const OSM_PHRASES: Record<HighlightCategory, string> = {
 const DEFAULT_OSM_CATEGORIES: HighlightCategory[] = ['museum', 'other', 'church', 'viewpoint'];
 
 export function isTransportInfrastructure(name: string): boolean {
-  return /\b(?:railway|train|bus|metro|tram) station\b|\b(?:airport|motorway|highway|treinstation|busstation|metrostation|luchthaven|vliegveld|snelweg|bahnhof|flughafen)\b|^station /i.test(name);
+  return /\b(?:railway|train|bus|metro|tram) station\b|\b(?:airport|motorway|highway|treinstation|busstation|metrostation|luchthaven|vliegveld|snelweg|bahnhof|flughafen)\b|\bcentra(?:al|l) station\b|^station /i.test(name);
 }
 
 async function fetchWikipediaPlaces(language: string, center: Coordinates, radius: number): Promise<SourcedPlace[]> {
