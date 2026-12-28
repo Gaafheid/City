@@ -11,6 +11,8 @@ export interface PlaceCandidate {
 
 interface SourcedPlace extends PlaceCandidate {
   wikidata?: string;
+  /** Combined length of its Wikipedia articles: a rough measure of how notable it is. */
+  notability?: number;
 }
 
 const USER_AGENT = 'ViewTheTown/1.0 (https://viewthetown.com)';
@@ -19,7 +21,7 @@ const NEARBY_RADIUS_METERS = 10000;
 const MIN_CANDIDATES = 5;
 // Below this, Wikipedia alone gives too little choice, so OpenStreetMap is added.
 const ENOUGH_CANDIDATES = 12;
-const MAX_CANDIDATES = 40;
+const MAX_CANDIDATES = 50;
 // Nominatim's usage policy allows one request per second.
 const NOMINATIM_INTERVAL_MS = 1000;
 
@@ -49,8 +51,9 @@ async function fetchWikipediaPlaces(language: string, center: Coordinates, radiu
       generator: 'geosearch',
       ggscoord: `${center.lat}|${center.lng}`,
       ggsradius: String(Math.round(Math.min(radius, WIKIPEDIA_MAX_RADIUS_METERS))),
-      ggslimit: '100',
-      prop: 'coordinates|pageprops',
+      // Results come nearest first, so a city centre needs many to reach its main sights.
+      ggslimit: '500',
+      prop: 'coordinates|pageprops|info',
       ppprop: 'wikibase_item',
       colimit: 'max',
       format: 'json',
@@ -62,12 +65,12 @@ async function fetchWikipediaPlaces(language: string, center: Coordinates, radiu
       return [];
     }
     const json = await res.json() as {
-      query?: { pages?: Array<{ title: string; coordinates?: Array<{ lat: number; lon: number }>; pageprops?: { wikibase_item?: string } }> };
+      query?: { pages?: Array<{ title: string; length?: number; coordinates?: Array<{ lat: number; lon: number }>; pageprops?: { wikibase_item?: string } }> };
     };
     return (json.query?.pages ?? []).flatMap((page) => {
       const point = page.coordinates?.[0];
       if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return [];
-      return [{ name: page.title, coordinates: { lat: point.lat, lng: point.lon }, wikidata: page.pageprops?.wikibase_item }];
+      return [{ name: page.title, coordinates: { lat: point.lat, lng: point.lon }, wikidata: page.pageprops?.wikibase_item, notability: page.length }];
     });
   } catch (err) {
     console.warn(`Wikipedia (${language}) lookup failed:`, err);
@@ -127,6 +130,7 @@ export function mergePlaces(sources: SourcedPlace[][], excludeNames: string[]): 
     const known = (place.wikidata && byWikidata.get(place.wikidata)) || byName.get(name);
     if (known) {
       known.kind ??= place.kind;
+      known.notability = (known.notability ?? 0) + (place.notability ?? 0);
       // Remember this name too, so other entries for the same place also merge.
       if (!byName.has(name)) byName.set(name, known);
       if (excluded.has(name)) excluded.add(known.name.toLowerCase());
@@ -174,13 +178,12 @@ export async function fetchNearbyPlaces(
     selection = selectCandidates(mergePlaces(sources, excludeNames), place);
   }
 
-  const distance = (candidate: SourcedPlace) => haversineDistanceMeters(place.center, candidate.coordinates);
   // Requested categories come from OpenStreetMap, so those must survive the cut.
   const priority = (candidate: SourcedPlace) => (options.categories?.length && candidate.kind ? 0 : 1);
   return {
     radius: selection.radius,
     candidates: selection.candidates
-      .sort((a, b) => priority(a) - priority(b) || distance(a) - distance(b))
+      .sort((a, b) => priority(a) - priority(b) || (b.notability ?? 0) - (a.notability ?? 0))
       .slice(0, MAX_CANDIDATES)
       .map(({ name, coordinates, kind }) => ({ name, coordinates, ...(kind && { kind }) })),
   };
