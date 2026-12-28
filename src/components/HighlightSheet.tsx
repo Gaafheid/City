@@ -1,6 +1,7 @@
 'use client';
 import type { Highlight } from '@/types';
 import VisitFeedback from './VisitFeedback';
+import { useLocale } from './LocaleProvider';
 
 interface Props {
   highlight: Highlight;
@@ -9,19 +10,8 @@ interface Props {
   onVisit: () => void;
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  monument: 'Monument',
-  museum: 'Museum',
-  church: 'Church',
-  viewpoint: 'Viewpoint',
-  market: 'Market',
-  park: 'Park',
-  restaurant: 'Restaurant',
-  neighbourhood: 'Neighbourhood',
-  other: 'Point of Interest',
-};
-
 export default function HighlightSheet({ highlight, onClose, place, onVisit }: Props) {
+  const { t } = useLocale();
   const mapsUrl = `maps://maps.apple.com/?daddr=${highlight.coordinates.lat},${highlight.coordinates.lng}&dirflg=w`;
   const fallbackMapsUrl = `https://maps.apple.com/?daddr=${highlight.coordinates.lat},${highlight.coordinates.lng}&dirflg=w`;
 
@@ -56,7 +46,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
               className="text-xs font-bold uppercase tracking-widest"
               style={{ color: '#22d3ee' }}
             >
-              {CATEGORY_LABELS[highlight.category] ?? highlight.category}
+              {t.categories[highlight.category]}
             </span>
             <h2 className="text-xl font-black text-white leading-tight mt-0.5 tracking-tight">
               {highlight.name}
@@ -64,6 +54,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
             <p className="text-sm text-slate-500 mt-1">{highlight.address}</p>
           </div>
           <button
+            aria-label={t.close}
             onClick={onClose}
             className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-lg font-bold"
             style={{
@@ -91,7 +82,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
                   style={{ background: 'rgba(34,211,238,0.06)', border: '1px solid rgba(34,211,238,0.12)' }}
                 >
                   <div className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: '#22d3ee' }}>
-                    Hours
+                    {t.hours}
                   </div>
                   <div className="text-sm text-slate-300">{highlight.openingHours}</div>
                 </div>
@@ -102,7 +93,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
                   style={{ background: 'rgba(34,211,238,0.06)', border: '1px solid rgba(34,211,238,0.12)' }}
                 >
                   <div className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: '#22d3ee' }}>
-                    Entry
+                    {t.entry}
                   </div>
                   <div className="text-sm text-slate-300">{highlight.entryFee}</div>
                 </div>
@@ -111,7 +102,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
           )}
 
           <div className="mb-4">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Background</h3>
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{t.background}</h3>
             <div className="text-sm text-slate-400 leading-relaxed space-y-3">
               {highlight.backgroundInfo.split('\n\n').map((para, i) => (
                 <p key={i}>{para}</p>
@@ -124,7 +115,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
             style={{ background: 'rgba(236,72,153,0.08)', border: '1px solid rgba(236,72,153,0.15)' }}
           >
             <div className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: '#ec4899' }}>
-              Tip
+              {t.tip}
             </div>
             <p className="text-sm text-slate-300">{highlight.tips}</p>
           </div>
@@ -144,7 +135,7 @@ export default function HighlightSheet({ highlight, onClose, place, onVisit }: P
               boxShadow: '0 0 20px rgba(34,211,238,0.25)',
             }}
           >
-            Get Walking Directions
+            {t.directions}
           </a>
         </div>
       </div>

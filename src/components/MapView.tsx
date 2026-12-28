@@ -7,7 +7,9 @@ import { useGeolocation } from '@/hooks/useGeolocation';
 import { useProximity } from '@/hooks/useProximity';
 import HighlightSheet from './HighlightSheet';
 import { readVisit, visitKey } from '@/lib/visits';
-import { haversineDistanceMeters } from '@/lib/geo';
+import { haversineDistanceMeters, resolvePlace } from '@/lib/geo';
+import type { Locale } from '@/lib/i18n';
+import { useLocale } from './LocaleProvider';
 import ProximityBanner from './ProximityBanner';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -119,14 +121,15 @@ function userDotEl(): HTMLDivElement {
   return el;
 }
 
-function forceEnglishLabels(map: maplibregl.Map) {
-  const englishField = ['coalesce', ['get', 'name:en'], ['get', 'name']] as maplibregl.ExpressionSpecification;
+function setLabelLanguage(map: maplibregl.Map, locale: Locale) {
+  const languages = [...new Set([locale, 'en'])].map((language) => ['get', `name:${language}`]);
+  const labelField = ['coalesce', ...languages, ['get', 'name']] as unknown as maplibregl.ExpressionSpecification;
   map.getStyle().layers.forEach((layer) => {
     if (layer.type !== 'symbol') return;
     const layout = (layer as maplibregl.SymbolLayerSpecification).layout;
     if (layout && layout['text-field']) {
       try {
-        map.setLayoutProperty(layer.id, 'text-field', englishField);
+        map.setLayoutProperty(layer.id, 'text-field', labelField);
       } catch {
         // Some layers may reject the expression — skip them
       }
@@ -134,15 +137,10 @@ function forceEnglishLabels(map: maplibregl.Map) {
   });
 }
 
-async function addCityBoundary(map: maplibregl.Map, city: string, country: string) {
+async function addCityBoundary(map: maplibregl.Map, { city, country, centerCoordinates }: CityHighlights) {
   try {
-    const q = [city, country].filter(Boolean).join(', ');
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&polygon_geojson=1&limit=1`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-    if (!res.ok) return;
-    const results = await res.json();
-    const geojson = results[0]?.geojson;
-    if (!geojson || !['Polygon', 'MultiPolygon'].includes(geojson.type)) return;
+    const geojson = (await resolvePlace(city, country, centerCoordinates))?.boundary;
+    if (!geojson) return;
 
     if (map.getSource('city-boundary')) return; // already added
 
@@ -170,7 +168,7 @@ async function addCityBoundary(map: maplibregl.Map, city: string, country: strin
       },
     });
   } catch {
-    // Nominatim unavailable or no boundary — fail silently
+    // The map was removed while loading — nothing to draw on
   }
 }
 
@@ -187,6 +185,7 @@ interface MapViewProps {
 }
 
 export default function MapView({ cityData }: MapViewProps) {
+  const { locale, t } = useLocale();
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -220,11 +219,10 @@ export default function MapView({ cityData }: MapViewProps) {
     mapRef.current = map;
 
     map.once('style.load', () => {
-      // Force all labels to English
-      forceEnglishLabels(map);
+      setLabelLanguage(map, locale);
 
       // Fetch and draw city boundary outline
-      addCityBoundary(map, cityData.city, cityData.country);
+      addCityBoundary(map, cityData);
     });
 
 
@@ -287,11 +285,11 @@ export default function MapView({ cityData }: MapViewProps) {
     <div className="relative w-full h-full">
       <div ref={mapContainer} className="w-full h-full" />
       {firstStop && <aside className="absolute top-20 left-3 right-3 max-w-sm rounded-lg bg-slate-950/95 p-3 text-white shadow">
-        <button aria-label="Dismiss starting point" className="float-right px-2" onClick={() => setShowStart(false)}>×</button>
-        <p className="text-xs text-cyan-300">Start here · {userCoords ? 'Near you' : 'Near the town centre'}</p>
+        <button aria-label={t.dismissStart} className="float-right px-2" onClick={() => setShowStart(false)}>×</button>
+        <p className="text-xs text-cyan-300">{t.startHere} · {userCoords ? t.nearYou : t.nearCentre}</p>
         <button className="text-left font-semibold underline" onClick={() => setSelectedHighlight(firstStop)}>{firstStop.name}</button>
         <p className="text-xs text-slate-300">{firstStop.shortDescription}</p>
-        {!userCoords && <button className="mt-2 text-xs text-cyan-300" disabled={geo.isWatching} onClick={geo.start}>{geo.isWatching ? 'Finding your location…' : 'Use my location'}</button>}
+        {!userCoords && <button className="mt-2 text-xs text-cyan-300" disabled={geo.isWatching} onClick={geo.start}>{geo.isWatching ? t.findingLocation : t.useLocation}</button>}
       </aside>}
 
       {/* Category legend — dark themed */}
@@ -308,7 +306,7 @@ export default function MapView({ cityData }: MapViewProps) {
             <span className="text-sm flex-shrink-0" style={{ lineHeight: 1 }}>
               {CATEGORY_EMOJIS[cat] ?? '📍'}
             </span>
-            <span className="text-xs text-slate-300 capitalize">{cat}</span>
+            <span className="text-xs text-slate-300">{t.categories[cat]}</span>
           </div>
         ))}
       </div>
@@ -322,7 +320,7 @@ export default function MapView({ cityData }: MapViewProps) {
           backdropFilter: 'blur(12px)',
           border: '1px solid rgba(34,211,238,0.12)',
         }}
-        title={geo.isWatching ? 'Stop tracking' : 'Start tracking location'}
+        title={geo.isWatching ? t.stopTracking : t.startTracking}
       >
         {geo.isWatching ? '📍' : '🔍'}
       </button>
@@ -337,8 +335,8 @@ export default function MapView({ cityData }: MapViewProps) {
           }}
         >
           {geo.error.code === 1
-            ? 'Location access denied. Enable it in Settings → Safari → Location.'
-            : 'Could not get your location. Please try again.'}
+            ? t.locationDenied
+            : t.locationFailed}
         </div>
       )}
 

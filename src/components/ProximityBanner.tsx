@@ -1,5 +1,6 @@
 'use client';
 import type { Highlight } from '@/types';
+import { useLocale } from './LocaleProvider';
 
 interface Props {
   highlight: Highlight;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export default function ProximityBanner({ highlight, onView, onDismiss }: Props) {
+  const { t } = useLocale();
   return (
     <div
       className="absolute top-16 left-4 right-4 z-10 rounded-2xl p-4 flex items-center gap-3"
@@ -20,7 +22,7 @@ export default function ProximityBanner({ highlight, onView, onDismiss }: Props)
     >
       <div className="flex-1 min-w-0">
         <div className="text-xs font-bold uppercase tracking-widest" style={{ color: '#22d3ee' }}>
-          Nearby
+          {t.nearby}
         </div>
         <div className="text-sm font-bold text-white truncate">{highlight.name}</div>
         <div className="text-xs text-slate-500 truncate">{highlight.shortDescription}</div>
@@ -34,9 +36,10 @@ export default function ProximityBanner({ highlight, onView, onDismiss }: Props)
           boxShadow: '0 0 12px rgba(34,211,238,0.3)',
         }}
       >
-        Info
+        {t.info}
       </button>
       <button
+        aria-label={t.close}
         onClick={onDismiss}
         className="flex-shrink-0 text-xl w-7 h-7 flex items-center justify-center"
         style={{ color: 'rgba(255,255,255,0.3)' }}

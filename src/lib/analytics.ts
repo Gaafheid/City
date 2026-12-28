@@ -14,9 +14,9 @@ function getDataset(): AnalyticsDataset | null {
 }
 
 /** Fired when a city is searched via the API */
-export function trackSearch(city: string, country: string, status: 'success' | 'error' | 'cached', ms: number) {
+export function trackSearch(city: string, country: string, status: 'success' | 'error' | 'cached', ms: number, reason = '', locale = '') {
   getDataset()?.writeDataPoint({
-    blobs:   ['search', city, country, status],
+    blobs:   ['search', city, country, status, reason, locale],
     doubles: [ms],
     indexes: [city.toLowerCase()],
   });

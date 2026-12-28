@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CityHighlights } from '@/types';
 import { haversineDistanceMeters, pointInBoundary, type CityBoundary } from './geo';
-import { MAX_TOURIST_RADIUS_METERS } from './places';
+import { isTransportInfrastructure } from './places';
 
 const CoordinatesSchema = z.object({
   lat: z.number(),
@@ -38,47 +38,37 @@ function isCoordinateSane(coords: { lat: number; lng: number }): boolean {
   return true;
 }
 
-function isWithinTouristRadius(
-  coords: { lat: number; lng: number },
-  center: { lat: number; lng: number }
-): boolean {
-  return haversineDistanceMeters(center, coords) <= MAX_TOURIST_RADIUS_METERS;
-}
-
-function isTransportInfrastructure(highlight: { name: string; category: string }): boolean {
-  // Museums remain valid even when their name references railway history.
-  if (highlight.category === 'museum' && /museum/i.test(highlight.name)) return false;
-  return /\b(?:railway|train|bus|metro|tram) station\b|\b(?:airport|motorway|highway)\b/i.test(highlight.name);
+interface ValidationOptions {
+  /** Geocoded centre. Overrides the model's, which can be wrong. */
+  center?: { lat: number; lng: number };
+  radius: number;
+  boundary?: CityBoundary | null;
+  minimum: number;
 }
 
 export function validateAndFilterHighlights(
   raw: unknown,
-  preferredCenter?: { lat: number; lng: number },
-  boundary?: CityBoundary | null,
-  minimum = 5
+  { center: preferredCenter, radius, boundary, minimum }: ValidationOptions
 ): CityHighlights {
   const parsed = CityHighlightsSchema.parse(raw);
-
-  // Photon geocoder center overrides Claude's (Haiku can give wrong coords)
   const center = preferredCenter ?? parsed.centerCoordinates;
 
   const filtered = parsed.highlights.filter((h) => {
     if (!isCoordinateSane(h.coordinates)) return false;
-    if (isTransportInfrastructure(h)) return false;
+    // Museums remain valid even when their name references railway history.
+    const isMuseum = h.category === 'museum' && /museum/i.test(h.name);
+    if (!isMuseum && isTransportInfrastructure(h.name)) return false;
 
-    // Keep highlights visitor-relevant and close to the city centre even when
-    // the returned boundary is a large municipality or county polygon.
-    if (!isWithinTouristRadius(h.coordinates, center)) return false;
-
-    // If we also have a precise boundary polygon, require the point to be inside it.
-    if (boundary) {
-      return pointInBoundary(h.coordinates.lng, h.coordinates.lat, boundary);
-    }
-
-    return true;
+    // Keep highlights visitor-relevant and close to the centre even when the
+    // boundary is a large municipality or county polygon.
+    if (haversineDistanceMeters(center, h.coordinates) > radius) return false;
+    return !boundary || pointInBoundary(h.coordinates.lng, h.coordinates.lat, boundary);
   });
 
   if (filtered.length < minimum) {
+    console.warn('Too few valid highlights:', JSON.stringify({
+      city: parsed.city, returned: parsed.highlights.length, valid: filtered.length, minimum,
+    }));
     throw new Error('TOO_FEW_VALID_HIGHLIGHTS');
   }
 

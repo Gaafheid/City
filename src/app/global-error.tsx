@@ -1,4 +1,6 @@
 'use client';
+import { useState } from 'react';
+import { LOCALE_COOKIE, MESSAGES, pickLocale } from '@/lib/i18n';
 
 export default function GlobalError({
   error,
@@ -7,8 +9,14 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // This page replaces the root layout, so it works out the language itself.
+  const [locale] = useState(() => typeof document === 'undefined'
+    ? pickLocale(undefined, null)
+    : pickLocale(document.cookie.match(`(?:^|; )${LOCALE_COOKIE}=(\\w+)`)?.[1], navigator.languages.join(',')));
+  const t = MESSAGES[locale];
+
   return (
-    <html lang="en">
+    <html lang={locale}>
       <body
         style={{
           background: '#020617',
@@ -24,7 +32,7 @@ export default function GlobalError({
         }}
       >
         <div style={{ fontSize: '2.5rem' }}>😕</div>
-        <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Something went wrong</h1>
+        <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>{t.somethingWrong}</h1>
         {error.message && (
           <pre
             style={{
@@ -57,7 +65,7 @@ export default function GlobalError({
             cursor: 'pointer',
           }}
         >
-          Try again
+          {t.tryAgain}
         </button>
       </body>
     </html>

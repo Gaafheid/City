@@ -4,27 +4,22 @@ import { useHighlights } from '@/hooks/useHighlights';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { HighlightCategory } from '@/types';
+import { useLocale } from './LocaleProvider';
 
 const MapView = dynamic(() => import('./MapView'), { ssr: false });
 
-const LOADING_STEPS = [
-  { icon: '🔍', text: 'Researching the best spots…' },
-  { icon: '📍', text: 'Pinning highlights on the map…' },
-  { icon: '🗺️', text: 'Building your city guide…' },
-  { icon: '📡', text: 'Getting GPS ready…' },
-];
+const LOADING_ICONS = ['🔍', '📍', '🗺️', '📡'];
 
 function LoadingScreen({ cityName }: { cityName: string }) {
+  const { t } = useLocale();
   const [step, setStep] = useState(0);
 
   useEffect(() => {
     const id = setInterval(() => {
-      setStep((s) => (s + 1) % LOADING_STEPS.length);
+      setStep((s) => (s + 1) % LOADING_ICONS.length);
     }, 2800);
     return () => clearInterval(id);
   }, []);
-
-  const current = LOADING_STEPS[step];
 
   return (
     <div
@@ -41,7 +36,7 @@ function LoadingScreen({ cityName }: { cityName: string }) {
         className="text-5xl animate-bounce"
         style={{ filter: 'drop-shadow(0 0 12px rgba(34,211,238,0.6))' }}
       >
-        {current.icon}
+        {LOADING_ICONS[step]}
       </div>
 
       <div className="text-center relative z-10">
@@ -51,11 +46,11 @@ function LoadingScreen({ cityName }: { cityName: string }) {
         >
           {cityName}
         </p>
-        <p className="text-slate-400 text-sm mt-2">{current.text}</p>
+        <p className="text-slate-400 text-sm mt-2">{t.loadingSteps[step]}</p>
       </div>
 
       <div className="flex gap-2 mt-2">
-        {LOADING_STEPS.map((_, i) => (
+        {LOADING_ICONS.map((_, i) => (
           <div
             key={i}
             className="w-2 h-2 rounded-full transition-all duration-500"
@@ -77,7 +72,8 @@ interface Props {
 }
 
 export default function CityMapWrapper({ cityName, country, center }: Props) {
-  const { data, loading, error, loadingMore, moreError, loadMore } = useHighlights(cityName, country, center);
+  const { locale, t } = useLocale();
+  const { data, loading, error, loadingMore, moreError, loadMore } = useHighlights(cityName, country, locale, center);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<HighlightCategory[]>([]);
 
@@ -91,8 +87,8 @@ export default function CityMapWrapper({ cityName, country, center }: Props) {
       >
         <div className="text-4xl">😕</div>
         <div className="text-center">
-          <p className="font-bold text-white">Something went wrong</p>
-          <p className="text-sm text-slate-400 mt-1 max-w-xs">{error ?? 'No highlights found.'}</p>
+          <p className="font-bold text-white">{t.somethingWrong}</p>
+          <p className="text-sm text-slate-400 mt-1 max-w-xs">{t.errors[error ?? 'unknown']}</p>
         </div>
         <Link
           href="/"
@@ -102,7 +98,7 @@ export default function CityMapWrapper({ cityName, country, center }: Props) {
             boxShadow: '0 0 20px rgba(34,211,238,0.3)',
           }}
         >
-          Try Another City
+          {t.tryAnother}
         </Link>
       </div>
     );
@@ -140,16 +136,16 @@ export default function CityMapWrapper({ cityName, country, center }: Props) {
           className="text-sm font-semibold"
           style={{ color: '#22d3ee' }}
         >
-          ← Back
+          ← {t.back}
         </Link>
         <div className="flex-1 min-w-0">
           <h1 className="text-base font-bold text-white truncate">{data.city}</h1>
-          <p className="text-xs text-slate-500">{data.highlights.length} highlights</p>
+          <p className="text-xs text-slate-500">{t.highlightCount(data.highlights.length)}</p>
         </div>
         <button
           type="button"
-          aria-label="Load more highlights"
-          title="Load more highlights"
+          aria-label={t.loadMore}
+          title={t.loadMore}
           onClick={() => setPickerOpen(true)}
           className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-lg text-white"
           style={{ background: 'rgba(34,211,238,0.14)', border: '1px solid rgba(34,211,238,0.25)' }}
@@ -170,12 +166,12 @@ export default function CityMapWrapper({ cityName, country, center }: Props) {
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="more-highlights-title" className="text-base font-bold text-white">Load more highlights</h2>
-                <p className="text-xs text-slate-400 mt-1">Choose up to two categories.</p>
+                <h2 id="more-highlights-title" className="text-base font-bold text-white">{t.loadMore}</h2>
+                <p className="text-xs text-slate-400 mt-1">{t.chooseCategories}</p>
               </div>
               <button
                 type="button"
-                aria-label="Close category picker"
+                aria-label={t.closePicker}
                 onClick={() => setPickerOpen(false)}
                 className="text-slate-400 text-xl leading-none"
               >
@@ -194,20 +190,20 @@ export default function CityMapWrapper({ cityName, country, center }: Props) {
                     aria-pressed={selected}
                     disabled={disabled || loadingMore}
                     onClick={() => toggleCategory(category)}
-                    className="rounded-xl px-3 py-3 text-left text-sm capitalize transition-colors disabled:opacity-40"
+                    className="rounded-xl px-3 py-3 text-left text-sm transition-colors disabled:opacity-40"
                     style={{
                       color: selected ? '#020617' : '#cbd5e1',
                       background: selected ? '#22d3ee' : 'rgba(148,163,184,0.12)',
                       border: selected ? '1px solid #22d3ee' : '1px solid rgba(148,163,184,0.2)',
                     }}
                   >
-                    {category}
+                    {t.categories[category]}
                   </button>
                 );
               })}
             </div>
 
-            {moreError && <p className="text-sm text-rose-300 mt-4">{moreError}</p>}
+            {moreError && <p className="text-sm text-rose-300 mt-4">{t.errors[moreError]}</p>}
 
             <button
               type="button"
@@ -216,7 +212,7 @@ export default function CityMapWrapper({ cityName, country, center }: Props) {
               className="w-full mt-5 rounded-xl py-3 text-sm font-bold disabled:opacity-40"
               style={{ background: '#22d3ee', color: '#020617' }}
             >
-              {loadingMore ? 'Loading more…' : 'Load highlights'}
+              {loadingMore ? t.loadingMore : t.loadHighlights}
             </button>
           </div>
         </div>

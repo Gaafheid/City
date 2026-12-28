@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { HighlightCategory } from '@/types';
 import type { PlaceCandidate } from './places';
+import { LANGUAGE_NAMES, type Locale } from './i18n';
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -66,10 +67,12 @@ function highlightsTool(candidates: PlaceCandidate[]): Anthropic.Tool {
 export async function generateCityHighlights(
   city: string,
   country: string,
-  candidates: PlaceCandidate[] = [],
+  candidates: PlaceCandidate[],
+  locale: Locale,
   options: { categories?: HighlightCategory[]; excludeNames?: string[] } = {},
 ): Promise<unknown> {
   const location = country ? `${city}, ${country}` : city;
+  const language = LANGUAGE_NAMES[locale];
   const count = options.categories?.length ? Math.min(8, options.categories.length * 4) : candidates.length ? Math.min(8, candidates.length) : 8;
   const categoryInstruction = options.categories?.length
     ? `Only use these requested categories: ${options.categories.join(', ')}.`
@@ -78,22 +81,23 @@ export async function generateCityHighlights(
     ? `Do not return any of these places because the user already has them: ${JSON.stringify(options.excludeNames)}.`
     : '';
   const grounding = candidates.length
-    ? `Choose only from these verified nearby places. Use each title at most once, copy the title exactly, and use its supplied coordinates. Do not add any other location: ${JSON.stringify(candidates)}`
+    ? `Choose only from these verified nearby places. Use each title at most once, copy the title exactly, and use its supplied coordinates. Leave out entries that are not worth a visit, even if that means fewer highlights. Do not add any other location: ${JSON.stringify(candidates)}`
     : 'Use only real, verifiable locations with accurate GPS coordinates.';
 
   const response = await client.messages.create({
     model: 'claude-haiku-4-5-20251001',
-    max_tokens: 3500,
+    max_tokens: 5000,
     system:
       'You are a knowledgeable travel guide with deep expertise in urban tourism. ' +
       'When given a city name, provide accurate, opinionated highlights that a curious traveller on foot would genuinely want to visit. ' +
-      'Always include precise geographic coordinates for real, verifiable locations. Respond only in English.',
+      'Always include precise geographic coordinates for real, verifiable locations. ' +
+      `Write every description, tip, address note, opening hours and entry fee in ${language}. Keep category values in English.`,
     tools: [highlightsTool(candidates)],
     tool_choice: { type: 'tool', name: 'provide_highlights' },
     messages: [
       {
         role: 'user',
-        content: `Generate exactly ${count} highlights for a walking holiday in ${location}.
+        content: `Generate ${candidates.length ? 'up to' : 'exactly'} ${count} highlights for a walking holiday in ${location}.
 
 ${grounding}
 ${categoryInstruction}
@@ -109,10 +113,12 @@ Requirements for each highlight:
 - address: street address or well-known location description
 - openingHours and entryFee where applicable
 
-Important: coordinates must refer to the named place, NOT the city centre. The city field should be the canonical English name. Also provide centerCoordinates (lat/lng) as a good initial map viewport for the city.`,
+Important: coordinates must refer to the named place, NOT the city centre. The city and country fields should be their usual names in ${language}. Also provide centerCoordinates (lat/lng) as a good initial map viewport for the city.`,
       },
     ],
-  }, { timeout: 30000, maxRetries: 0 });
+  }, { timeout: 40000, maxRetries: 0 });
+
+  if (response.stop_reason === 'max_tokens') throw new Error('Claude response was cut off');
 
   const toolUse = response.content.find((b) => b.type === 'tool_use');
   if (!toolUse || toolUse.type !== 'tool_use') {

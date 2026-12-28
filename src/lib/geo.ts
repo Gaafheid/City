@@ -13,7 +13,7 @@ export function haversineDistanceMeters(a: Coordinates, b: Coordinates): number 
   return R * 2 * Math.atan2(Math.sqrt(a2), Math.sqrt(1 - a2));
 }
 
-// ── City boundary (Nominatim) ─────────────────────────────────────────────
+// ── Place lookup (Nominatim) ─────────────────────────────────────────────
 
 interface GeoJSONPolygon {
   type: 'Polygon';
@@ -47,32 +47,112 @@ export function pointInBoundary(lng: number, lat: number, boundary: CityBoundary
   return boundary.coordinates.some((poly) => raycast(lng, lat, poly[0]));
 }
 
-/** Fetch the administrative boundary polygon for a city from Nominatim.
- *  Returns null if the city can't be found or has no polygon (just a point). */
-export async function fetchCityBoundary(
+const DEFAULT_RADIUS_METERS = 5000;
+const MAX_AREA_RADIUS_METERS = 15000;
+
+const SETTLEMENT_TYPES = ['city', 'town', 'village'];
+const ISLAND_TYPES = ['island', 'archipelago'];
+const AREA_TYPES = [...ISLAND_TYPES, 'municipality', 'county', 'district', 'state_district', 'region', 'state'];
+
+interface NominatimPlace {
+  name?: string;
+  lat: string;
+  lon: string;
+  addresstype?: string;
+  boundingbox: [string, string, string, string]; // south, north, west, east
+  geojson?: { type: string };
+  address?: { country_code?: string };
+}
+
+export interface ResolvedPlace {
+  center: Coordinates;
+  /** How far from the centre a highlight may be. */
+  radius: number;
+  boundary: CityBoundary | null;
+  countryCode: string;
+  /** An island or municipality without one obvious centre, rather than a town. */
+  isArea: boolean;
+  isCity: boolean;
+}
+
+function placeCenter(place: NominatimPlace): Coordinates {
+  return { lat: parseFloat(place.lat), lng: parseFloat(place.lon) };
+}
+
+function inBoundingBox(place: NominatimPlace, point: Coordinates): boolean {
+  const [south, north, west, east] = place.boundingbox.map(Number);
+  return point.lat >= south && point.lat <= north && point.lng >= west && point.lng <= east;
+}
+
+function areaRadius(place: NominatimPlace): number {
+  const [south, north, west, east] = place.boundingbox.map(Number);
+  const halfDiagonal = haversineDistanceMeters({ lat: south, lng: west }, { lat: north, lng: east }) / 2;
+  return Math.min(MAX_AREA_RADIUS_METERS, Math.max(DEFAULT_RADIUS_METERS, halfDiagonal));
+}
+
+/** Pick the result the visitor selected. Names repeat (the Netherlands has several
+ *  villages called Nes), so the selected coordinates decide, not the result order. */
+export function pickPlace(results: NominatimPlace[], selected?: Coordinates): ResolvedPlace | null {
+  const matches = selected ? results.filter((result) => inBoundingBox(result, selected)) : results;
+  if (!matches.length) return null;
+  const primary = selected
+    ? matches.reduce((best, result) =>
+        haversineDistanceMeters(selected, placeCenter(result)) < haversineDistanceMeters(selected, placeCenter(best)) ? result : best)
+    : matches[0];
+
+  // A municipality's midpoint can be in open water or farmland. Prefer the town of
+  // the same name, then the island, as the centre.
+  let focus = primary;
+  if (AREA_TYPES.includes(primary.addresstype ?? '')) {
+    const within = results.filter((result) => inBoundingBox(primary, placeCenter(result)));
+    focus = within.find((result) => SETTLEMENT_TYPES.includes(result.addresstype ?? '') && result.name === primary.name)
+      ?? within.find((result) => ISLAND_TYPES.includes(result.addresstype ?? ''))
+      ?? primary;
+  }
+
+  const isArea = AREA_TYPES.includes(focus.addresstype ?? '');
+  const shape = [primary.geojson, focus.geojson].find((geo) => geo?.type === 'Polygon' || geo?.type === 'MultiPolygon');
+  return {
+    center: focus === primary && selected ? selected : placeCenter(focus),
+    radius: isArea ? areaRadius(focus) : DEFAULT_RADIUS_METERS,
+    boundary: (shape as CityBoundary | undefined) ?? null,
+    countryCode: primary.address?.country_code ?? '',
+    isArea,
+    isCity: focus.addresstype === 'city',
+  };
+}
+
+/** Look up a place's centre, extent and boundary. Returns null if Nominatim is
+ *  unavailable or does not know the place, so callers can degrade gracefully. */
+export async function resolvePlace(
   city: string,
   country: string,
+  selected?: Coordinates,
   signal?: AbortSignal
-): Promise<CityBoundary | null> {
+): Promise<ResolvedPlace | null> {
   try {
-    const q = [city, country].filter(Boolean).join(', ');
-    const url =
-      `https://nominatim.openstreetmap.org/search` +
-      `?q=${encodeURIComponent(q)}&format=json&polygon_geojson=1&limit=1&accept-language=en`;
-
+    const url = new URL('https://nominatim.openstreetmap.org/search');
+    url.search = new URLSearchParams({
+      q: [city, country].filter(Boolean).join(', '),
+      format: 'jsonv2',
+      polygon_geojson: '1',
+      polygon_threshold: '0.0003',
+      addressdetails: '1',
+      limit: '10',
+      'accept-language': 'en',
+    }).toString();
     const res = await fetch(url, {
       signal,
-      headers: { 'User-Agent': 'ViewTheTown/1.0 (city highlights app)' },
+      // Browsers identify themselves; a custom User-Agent there would force a CORS preflight.
+      headers: typeof window === 'undefined' ? { 'User-Agent': 'ViewTheTown/1.0 (https://viewthetown.com)' } : undefined,
     });
-    if (!res.ok) return null;
-
-    const results = await res.json() as Array<{ geojson?: { type: string } }>;
-    const geojson = results[0]?.geojson;
-    if (!geojson) return null;
-    if (geojson.type !== 'Polygon' && geojson.type !== 'MultiPolygon') return null;
-
-    return geojson as CityBoundary;
-  } catch {
-    return null; // Nominatim down, timeout, or no boundary — degrade gracefully
+    if (!res.ok) {
+      console.warn('Place lookup failed:', res.status);
+      return null;
+    }
+    return pickPlace(await res.json() as NominatimPlace[], selected);
+  } catch (err) {
+    console.warn('Place lookup failed:', err);
+    return null;
   }
 }

@@ -2,8 +2,10 @@
 import { useState, useTransition, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCitySearch, type CitySuggestion } from '@/hooks/useCitySearch';
+import { useLocale } from './LocaleProvider';
 
 export default function CitySearchForm() {
+  const { locale, t } = useLocale();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<CitySuggestion | null>(null);
   const [open, setOpen] = useState(false);
@@ -11,7 +13,7 @@ export default function CitySearchForm() {
   const router = useRouter();
   const containerRef = useRef<HTMLFormElement>(null);
 
-  const { suggestions, loading: searching } = useCitySearch(selected ? '' : query);
+  const { suggestions, loading: searching, searchWider } = useCitySearch(selected ? '' : query);
 
   // Open dropdown when suggestions arrive
   useEffect(() => {
@@ -41,8 +43,18 @@ export default function CitySearchForm() {
     setOpen(false);
   }
 
+  // Suggestions keep the English country name for the lookup; only the label is translated.
+  function countryLabel(city: CitySuggestion) {
+    try {
+      return new Intl.DisplayNames([locale], { type: 'region' }).of(city.countryCode.toUpperCase()) ?? city.country;
+    } catch {
+      return city.country;
+    }
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!selected && !searching && suggestions.length === 0) searchWider();
     if (!selected || isPending) return;
     const slug = selected.name.toLowerCase().replace(/\s+/g, '-');
     startTransition(() => {
@@ -60,11 +72,11 @@ export default function CitySearchForm() {
       <div className="relative">
         <input
           type="text"
-          aria-label="Search for a city"
+          aria-label={t.searchLabel}
           value={query}
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => { if (suggestions.length > 0) setOpen(true); }}
-          placeholder="e.g. Amsterdam, Rome, Kyoto…"
+          placeholder={t.searchPlaceholder}
           className="w-full px-5 py-4 rounded-2xl text-base focus:outline-none placeholder-slate-500 text-white transition-all"
           style={{
             background: 'rgba(15,23,42,0.8)',
@@ -126,7 +138,7 @@ export default function CitySearchForm() {
                 >
                   <span className="text-white font-semibold text-sm">{city.name}</span>
                   <span className="text-slate-500 text-xs">
-                    {[city.region, city.country].filter(Boolean).join(', ')}
+                    {[city.region, countryLabel(city)].filter(Boolean).join(', ')}
                   </span>
                 </button>
               </li>
@@ -137,10 +149,13 @@ export default function CitySearchForm() {
 
       {/* Hint when query typed but not confirmed */}
       {query.length >= 2 && !selected && !searching && suggestions.length === 0 && (
-        <p className="text-xs text-slate-600 px-1">No cities found — try a different spelling.</p>
+        <p className="text-xs text-slate-400 px-1">
+          {t.noPlaces}{' '}
+          <button type="button" onClick={searchWider} className="underline text-cyan-300">{t.searchWider}</button>
+        </p>
       )}
       {query.length >= 2 && !selected && suggestions.length > 0 && !open && (
-        <p className="text-xs text-slate-600 px-1">Select a city from the list to continue.</p>
+        <p className="text-xs text-slate-600 px-1">{t.selectPlace}</p>
       )}
 
       {/* Selected city pill */}
@@ -151,10 +166,11 @@ export default function CitySearchForm() {
         >
           <span style={{ color: '#22d3ee' }}>📍</span>
           <span className="text-slate-300 flex-1">
-            {[selected.name, selected.region, selected.country].filter(Boolean).join(', ')}
+            {[selected.name, selected.region, countryLabel(selected)].filter(Boolean).join(', ')}
           </span>
           <button
             type="button"
+            aria-label={t.clearSelection}
             onClick={() => { setSelected(null); setQuery(''); }}
             className="text-slate-600 hover:text-slate-400 ml-1"
           >
@@ -177,7 +193,7 @@ export default function CitySearchForm() {
           cursor: canSubmit ? 'pointer' : 'default',
         }}
       >
-        {isPending ? 'Loading…' : 'Find Highlights →'}
+        {isPending ? t.loading : t.findHighlights}
       </button>
     </form>
   );

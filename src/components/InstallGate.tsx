@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect, useRef, type MutableRefObject } from 'react';
 import CitySearchForm from './CitySearchForm';
+import LanguageSwitch from './LanguageSwitch';
+import { useLocale } from './LocaleProvider';
 
 export default function InstallGate() {
   // Default to 'browser' so the landing page renders on both server and client
@@ -35,11 +37,13 @@ export default function InstallGate() {
 }
 
 function AppShell() {
+  const { t } = useLocale();
   return (
     <main
       className="min-h-screen flex flex-col items-center justify-center px-6 relative overflow-hidden"
       style={{ background: '#020617' }}
     >
+      <LanguageSwitch />
       <div
         className="fixed top-1/3 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full pointer-events-none"
         style={{ background: 'radial-gradient(circle, rgba(20,184,166,0.07) 0%, transparent 70%)' }}
@@ -58,8 +62,8 @@ function AppShell() {
             View the Town
           </h1>
           <p className="text-slate-400 mt-3 text-sm leading-relaxed">
-            Type a city. Get 8 must-see highlights.<br />
-            Walk around — get the story when you arrive.
+            {t.appIntro[0]}<br />
+            {t.appIntro[1]}
           </p>
         </div>
         <CitySearchForm />
@@ -74,6 +78,7 @@ interface LandingProps {
 }
 
 function LandingPage({ platform, installPrompt }: LandingProps) {
+  const { t } = useLocale();
   const [showIOSHint, setShowIOSHint] = useState(false);
 
   async function handleInstallClick() {
@@ -89,6 +94,7 @@ function LandingPage({ platform, installPrompt }: LandingProps) {
       className="min-h-screen flex flex-col items-center justify-center px-6 relative overflow-hidden"
       style={{ background: '#020617' }}
     >
+      <LanguageSwitch />
       {/* Glow orbs */}
       <div
         className="fixed top-1/3 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full pointer-events-none"
@@ -110,7 +116,7 @@ function LandingPage({ platform, installPrompt }: LandingProps) {
             View the Town
           </h1>
           <p className="text-slate-400 mt-3 text-sm leading-relaxed">
-            Your AI city guide for curious walkers.
+            {t.tagline}
           </p>
         </div>
 
@@ -118,11 +124,7 @@ function LandingPage({ platform, installPrompt }: LandingProps) {
 
         {/* Features */}
         <div className="w-full flex flex-col gap-3">
-          {[
-            { icon: '🔍', title: 'Choose a town', desc: 'Discover highlights around its centre' },
-            { icon: '🗺️', title: 'See them on a map', desc: 'Interactive map with colour-coded pins' },
-            { icon: '📍', title: 'Walk up — get the story', desc: 'Background info appears automatically when you arrive' },
-          ].map(({ icon, title, desc }) => (
+          {t.features.map(({ icon, title, desc }) => (
             <div
               key={title}
               className="flex items-start gap-4 p-4 rounded-2xl"
@@ -148,7 +150,7 @@ function LandingPage({ platform, installPrompt }: LandingProps) {
               boxShadow: '0 0 24px rgba(34,211,238,0.35)',
             }}
           >
-            {platform === 'ios' ? '📲 Add to Home Screen' : '📲 Install App'}
+            {platform === 'ios' ? `📲 ${t.addToHome}` : `📲 ${t.installApp}`}
           </button>
 
         </div>
@@ -159,18 +161,14 @@ function LandingPage({ platform, installPrompt }: LandingProps) {
             className="w-full rounded-2xl p-5 flex flex-col gap-3"
             style={{ background: 'rgba(15,23,42,0.9)', border: '1px solid rgba(34,211,238,0.2)' }}
           >
-            <p className="text-white font-bold text-sm text-center">How to add to Home Screen</p>
-            {[
-              { step: '1', text: 'Tap the Share button', sub: '(the square with an arrow, at the bottom of Safari)' },
-              { step: '2', text: 'Scroll down and tap', sub: '"Add to Home Screen"' },
-              { step: '3', text: 'Tap "Add"', sub: 'The app icon appears on your home screen' },
-            ].map(({ step, text, sub }) => (
-              <div key={step} className="flex items-start gap-3">
+            <p className="text-white font-bold text-sm text-center">{t.installTitle}</p>
+            {t.installSteps.map(({ text, sub }, index) => (
+              <div key={text} className="flex items-start gap-3">
                 <div
                   className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-black"
                   style={{ background: 'rgba(34,211,238,0.15)', color: '#22d3ee' }}
                 >
-                  {step}
+                  {index + 1}
                 </div>
                 <div>
                   <p className="text-slate-200 text-sm font-semibold">{text}</p>
@@ -181,7 +179,7 @@ function LandingPage({ platform, installPrompt }: LandingProps) {
             {/* Arrow pointing to Safari's share bar */}
             <div className="text-center mt-1">
               <span className="text-2xl animate-bounce inline-block">↓</span>
-              <p className="text-slate-600 text-xs mt-1">Share button is in the toolbar below</p>
+              <p className="text-slate-600 text-xs mt-1">{t.installHint}</p>
             </div>
           </div>
         )}

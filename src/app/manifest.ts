@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'View the Town',
     short_name: 'View the Town',
-    description: 'Type a city. Get 8 must-see highlights. Walk around — get the story when you arrive.',
+    description: 'Type a place. Get the must-see highlights. Walk around — get the story when you arrive.',
     start_url: '/',
     display: 'standalone',
     background_color: '#020617',
